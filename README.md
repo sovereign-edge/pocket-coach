@@ -44,9 +44,9 @@ Health Connect, and that stays on the phone.
 
 ## Installing
 
-- **F-Droid client (Droid-ify, Neo Store, F-Droid)**: add the repo `https://frenchtoastbig7-ux.github.io/fdroid/repo`
+- **F-Droid client (Droid-ify, Neo Store, F-Droid)**: add the repo `https://fdroid.sovereignedgeinc.com/repo`
   and install Pocket Coach; updates arrive through the client.
-- **Direct APK**: each release on the [Releases page](https://github.com/frenchtoastbig7-ux/pocket-coach/releases)
+- **Direct APK**: each release on the [Releases page](https://github.com/sovereign-edge/pocket-coach/releases)
   carries the signed APK.
 
 Release signing certificate (SHA-256):
