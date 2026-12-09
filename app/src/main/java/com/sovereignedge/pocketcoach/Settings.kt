@@ -12,8 +12,6 @@ data class SettingsSnapshot(
     val increment: Double,
     /** "system", "light" or "dark". */
     val themeMode: String,
-    /** Material You wallpaper colours instead of the app's own palette. */
-    val dynamicColor: Boolean,
     /** Default rest between sets, seconds. */
     val defaultRest: Int,
     /** Shown as the author of programs written on this phone. */
@@ -47,7 +45,6 @@ class Settings(context: Context) {
     fun setPlates(value: List<Double>) = edit { putString(K_PLATES, Plates.formatList(value)) }
     fun setIncrement(value: Double) = edit { putFloat(K_INCREMENT, value.toFloat()) }
     fun setThemeMode(value: String) = edit { putString(K_THEME, value) }
-    fun setDynamicColor(value: Boolean) = edit { putBoolean(K_DYNAMIC, value) }
     fun setHealthSync(value: Boolean) = edit { putBoolean(K_HEALTH, value) }
     fun setDefaultRest(value: Int) = edit { putInt(K_REST, value.coerceIn(0, 3600)) }
     fun setAthleteName(value: String) = edit { putString(K_NAME, value.trim()) }
@@ -66,7 +63,6 @@ class Settings(context: Context) {
         unit = prefs.getString(K_UNIT, null) ?: defaultUnit(),
         increment = if (prefs.contains(K_INCREMENT)) prefs.getFloat(K_INCREMENT, 2.5f).toDouble() else if (defaultUnit() == "lb") 5.0 else 2.5,
         themeMode = prefs.getString(K_THEME, "dark") ?: "dark",
-        dynamicColor = prefs.getBoolean(K_DYNAMIC, false),
         defaultRest = prefs.getInt(K_REST, 90),
         athleteName = prefs.getString(K_NAME, "") ?: "",
         keepScreenOn = prefs.getBoolean(K_SCREEN_ON, true),
@@ -88,7 +84,6 @@ class Settings(context: Context) {
         private const val K_UNIT = "unit"
         private const val K_INCREMENT = "increment"
         private const val K_THEME = "theme_mode"
-        private const val K_DYNAMIC = "dynamic_color"
         private const val K_HEALTH = "health_sync"
         private const val K_REST = "default_rest"
         private const val K_NAME = "athlete_name"
