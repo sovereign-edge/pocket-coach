@@ -58,7 +58,10 @@ import com.sovereignedge.pocketcoach.ui.common.AppIconButton
 import com.sovereignedge.pocketcoach.ui.common.ConfirmDialog
 import com.sovereignedge.pocketcoach.ui.common.dayName
 import com.sovereignedge.pocketcoach.ui.common.fmtDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -83,8 +86,13 @@ fun ProgramEditorScreen(app: CoachApp, programId: Long, nav: Nav) {
         if (uri != null && text != null) {
             scope.launch {
                 try {
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(text) }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(text) }
+                            ?: error("Could not open destination")
+                    }
                     snackbar.showSnackbar("Program file saved")
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     snackbar.showSnackbar("Could not save: ${e.message}")
                 }

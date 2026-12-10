@@ -54,7 +54,10 @@ import com.sovereignedge.pocketcoach.ui.common.ConfirmDialog
 import com.sovereignedge.pocketcoach.ui.common.EmptyState
 import com.sovereignedge.pocketcoach.ui.common.SectionHeader
 import com.sovereignedge.pocketcoach.ui.common.fmtDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,8 +75,13 @@ fun ProgramsScreen(app: CoachApp, modifier: Modifier, nav: Nav) {
     val templateSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             try {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(SpreadsheetProgram.templateCsv()) }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(SpreadsheetProgram.templateCsv()) }
+                        ?: error("Could not open destination")
+                }
                 snackbar.showSnackbar("Template saved. Fill it in and import it here.")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 snackbar.showSnackbar("Could not save: ${e.message}")
             }
