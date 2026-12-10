@@ -2,6 +2,8 @@ package com.sovereignedge.pocketcoach.data
 
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
@@ -275,19 +277,21 @@ object SpreadsheetProgram {
 
     fun xlsxRows(input: InputStream): List<List<String>> {
         var shared: List<String> = emptyList()
+        var percentStyles: Set<Int> = emptySet()
         val sheets = sortedMapOf<String, ByteArray>()
         ZipInputStream(input).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
                 when {
                     e.name == "xl/sharedStrings.xml" -> shared = parseSharedStrings(zip.readBytes())
+                    e.name == "xl/styles.xml" -> percentStyles = parsePercentStyles(zip.readBytes())
                     e.name.matches(Regex("xl/worksheets/sheet\\d+\\.xml")) -> sheets[e.name] = zip.readBytes()
                 }
             }
         }
         val first = sheets.entries.minByOrNull { Regex("\\d+").find(it.key)!!.value.toInt() }?.value
             ?: throw IllegalArgumentException("The workbook has no worksheet")
-        return parseSheet(first, shared)
+        return parseSheet(first, shared, percentStyles)
     }
 
     private fun dom(bytes: ByteArray) = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
@@ -302,7 +306,59 @@ object SpreadsheetProgram {
         }
     }
 
-    private fun parseSheet(bytes: ByteArray, shared: List<String>): List<List<String>> {
+    /** Returns 0-based `cellXfs` style indices whose number format is a percentage (built-in 9/10 or custom). */
+    private fun parsePercentStyles(bytes: ByteArray): Set<Int> {
+        val doc = dom(bytes)
+        val customFormats = HashMap<Int, String>()
+        val numFmtNodes = doc.getElementsByTagNameNS("*", "numFmt")
+        for (i in 0 until numFmtNodes.length) {
+            val el = numFmtNodes.item(i) as Element
+            val id = el.getAttribute("numFmtId").toIntOrNull() ?: continue
+            customFormats[id] = el.getAttribute("formatCode")
+        }
+        val cellXfs = doc.getElementsByTagNameNS("*", "cellXfs").item(0) as? Element ?: return emptySet()
+        val result = HashSet<Int>()
+        var xfIndex = 0
+        val children = cellXfs.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node is Element && node.localName == "xf") {
+                val fmtId = node.getAttribute("numFmtId").toIntOrNull() ?: 0
+                val isPct = customFormats[fmtId]?.let(::isPercentFormatCode) ?: (fmtId == 9 || fmtId == 10)
+                if (isPct) result += xfIndex
+                xfIndex++
+            }
+        }
+        return result
+    }
+
+    private fun isPercentFormatCode(code: String): Boolean {
+        var inQuotes = false
+        var inBrackets = false
+        var i = 0
+        while (i < code.length) {
+            val ch = code[i]
+            when {
+                inQuotes -> if (ch == '"') inQuotes = false
+                inBrackets -> if (ch == ']') inBrackets = false
+                ch == '\\' || ch == '_' || ch == '*' -> i++
+                ch == '"' -> inQuotes = true
+                ch == '[' -> inBrackets = true
+                ch == '%' -> return true
+            }
+            i++
+        }
+        return false
+    }
+
+    private fun formatPercentValue(raw: String): String? {
+        val bd = raw.trim().toBigDecimalOrNull() ?: return null
+        val pct = bd.movePointRight(2).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros()
+        val num = if (pct.compareTo(BigDecimal.ZERO) == 0) "0" else pct.toPlainString()
+        return "$num%"
+    }
+
+    private fun parseSheet(bytes: ByteArray, shared: List<String>, percentStyles: Set<Int>): List<List<String>> {
         val doc = dom(bytes)
         val rowNodes = doc.getElementsByTagNameNS("*", "row")
         val rows = ArrayList<List<String>>()
@@ -315,12 +371,18 @@ object SpreadsheetProgram {
                 val col = columnIndex(cell.getAttribute("r"))
                 while (out.size < col) out += ""
                 val type = cell.getAttribute("t")
+                val style = cell.getAttribute("s").toIntOrNull()
                 val v = cell.getElementsByTagNameNS("*", "v").item(0)?.textContent ?: ""
                 val text = when (type) {
                     "s" -> v.toIntOrNull()?.let { shared.getOrNull(it) } ?: ""
                     "inlineStr" -> cell.getElementsByTagNameNS("*", "t").let { ts -> (0 until ts.length).joinToString("") { ts.item(it).textContent } }
                     "b" -> if (v == "1") "TRUE" else "FALSE"
-                    else -> v.toDoubleOrNull()?.let { d -> if (d == Math.floor(d) && Math.abs(d) < 1e15) d.toLong().toString() else d.toString() } ?: v
+                    "str", "e" -> v
+                    else -> if (style != null && style in percentStyles) {
+                        formatPercentValue(v) ?: v
+                    } else {
+                        v.toDoubleOrNull()?.let { d -> if (d == Math.floor(d) && Math.abs(d) < 1e15) d.toLong().toString() else d.toString() } ?: v
+                    }
                 }
                 if (out.size == col) out += text else out[col] = text
             }

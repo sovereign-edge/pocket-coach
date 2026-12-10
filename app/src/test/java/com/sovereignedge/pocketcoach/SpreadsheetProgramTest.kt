@@ -141,4 +141,57 @@ class SpreadsheetProgramTest {
         assertEquals(List(5) { SetRx("5", RxKind.PERCENT, 75.0) }, mon.blocks[0].items[0].sets)
         assertEquals(List(3) { SetRx("8", RxKind.RPE, 8.0) }, mon.blocks[1].items[0].sets)
     }
+
+    @Test
+    fun readsXlsxPercentageNumberFormats() {
+        val shared = listOf("Week", "Day", "Exercise", "Sets", "Reps", "Load", "Mon", "Squat", "Bench", "Deadlift", "Row", "Press")
+        val sst = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${shared.size}" uniqueCount="${shared.size}">""")
+            shared.forEach { append("<si><t>$it</t></si>") }
+            append("</sst>")
+        }
+        // Include cellStyleXfs to ensure style indices only come from cellXfs.
+        val styles = """<?xml version="1.0" encoding="UTF-8"?>
+            <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <numFmts count="2">
+                <numFmt numFmtId="164" formatCode="0.0%"/>
+                <numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/>
+              </numFmts>
+              <cellStyleXfs count="1"><xf numFmtId="9"/></cellStyleXfs>
+              <cellXfs count="5">
+                <xf numFmtId="0"/>
+                <xf numFmtId="9"/>
+                <xf numFmtId="10"/>
+                <xf numFmtId="164"/>
+                <xf numFmtId="165"/>
+              </cellXfs>
+            </styleSheet>"""
+        fun s(ref: String, i: Int) = """<c r="$ref" t="s"><v>$i</v></c>"""
+        fun n(ref: String, v: String, style: Int? = null) =
+            if (style == null) """<c r="$ref"><v>$v</v></c>""" else """<c r="$ref" s="$style"><v>$v</v></c>"""
+        val sheet = """<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+            <row r="1">${s("A1", 0)}${s("B1", 1)}${s("C1", 2)}${s("D1", 3)}${s("E1", 4)}${s("F1", 5)}</row>
+            <row r="2">${n("A2", "1")}${s("B2", 6)}${s("C2", 7)}${n("D2", "5")}${n("E2", "5")}${n("F2", "0.75", 1)}</row>
+            <row r="3">${s("C3", 8)}${n("D3", "3")}${n("E3", "5")}${n("F3", "0.57", 2)}</row>
+            <row r="4">${s("C4", 9)}${n("D4", "3")}${n("E4", "3")}${n("F4", "0.825", 3)}</row>
+            <row r="5">${s("C5", 10)}${n("D5", "4")}${n("E5", "8")}${n("F5", "100", 0)}</row>
+            <row r="6">${s("C6", 11)}${n("D6", "3")}${n("E6", "10")}${n("F6", "40", 4)}</row>
+            </sheetData></worksheet>"""
+        val bytes = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("xl/workbook.xml")); zip.write("<workbook/>".toByteArray()); zip.closeEntry()
+                zip.putNextEntry(ZipEntry("xl/sharedStrings.xml")); zip.write(sst.toByteArray()); zip.closeEntry()
+                zip.putNextEntry(ZipEntry("xl/styles.xml")); zip.write(styles.toByteArray()); zip.closeEntry()
+                zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml")); zip.write(sheet.toByteArray()); zip.closeEntry()
+            }
+        }.toByteArray()
+        val r = SpreadsheetProgram.parseXlsx(bytes, "PercentBook", "kg")
+        assertEquals(emptyList<String>(), r.warnings)
+        val blocks = r.program.sessions.single().blocks
+        assertEquals(RxKind.PERCENT to 75.0, blocks[0].items[0].sets[0].let { it.rxKind to it.load })
+        assertEquals(RxKind.PERCENT to 57.0, blocks[1].items[0].sets[0].let { it.rxKind to it.load })
+        assertEquals(RxKind.PERCENT to 82.5, blocks[2].items[0].sets[0].let { it.rxKind to it.load })
+        assertEquals(RxKind.ABSOLUTE to 100.0, blocks[3].items[0].sets[0].let { it.rxKind to it.load })
+        assertEquals(RxKind.ABSOLUTE to 40.0, blocks[4].items[0].sets[0].let { it.rxKind to it.load })
+    }
 }
