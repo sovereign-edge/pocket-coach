@@ -95,19 +95,10 @@ fun AppRoot(app: CoachApp) {
         }
         Surface(Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) {
             val top = stack.lastOrNull()
-            if (top != null) {
-                BackHandler { nav.pop() }
-                when (top) {
-                    Route.Settings -> SettingsScreen(app, onBack = nav::pop)
-                    is Route.Workout -> WorkoutScreen(app, top.id, nav)
-                    is Route.Program -> ProgramEditorScreen(app, top.id, nav)
-                    is Route.Session -> SessionEditorScreen(app, top.id, nav)
-                    is Route.Exercise -> ExerciseDetailScreen(app, top.id, nav)
-                }
-            } else {
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    bottomBar = {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {
+                    if (top == null) {
                         NavigationBar {
                             Tab.entries.forEachIndexed { index, tab ->
                                 NavigationBarItem(
@@ -118,8 +109,19 @@ fun AppRoot(app: CoachApp) {
                                 )
                             }
                         }
-                    },
-                ) { padding ->
+                    }
+                },
+            ) { padding ->
+                if (top != null) {
+                    BackHandler { nav.pop() }
+                    when (top) {
+                        Route.Settings -> SettingsScreen(app, onBack = nav::pop)
+                        is Route.Workout -> WorkoutScreen(app, top.id, nav)
+                        is Route.Program -> ProgramEditorScreen(app, top.id, nav)
+                        is Route.Session -> SessionEditorScreen(app, top.id, nav)
+                        is Route.Exercise -> ExerciseDetailScreen(app, top.id, nav)
+                    }
+                } else {
                     val modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
                     AnimatedContent(targetState = Tab.entries[tabIndex], label = "tab") { tab ->
                         when (tab) {
